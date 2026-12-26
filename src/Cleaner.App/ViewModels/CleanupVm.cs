@@ -263,6 +263,7 @@ public sealed partial class CleanupVm : ObservableObject
         var chosen = All.Where(c => c.WillClean).ToList();
         long total = chosen.Sum(c => c.Bytes ?? 0);
         SelectionText = chosen.Count == 0 ? "Nothing selected"
+            : total == 0 ? "Size unknown until cleaned"
             : (chosen.Any(c => c.Bytes is null) ? "At least " : "Up to ") + Format.Size(total) + " selected";
         CleanCommand.NotifyCanExecuteChanged();
     }

@@ -73,6 +73,7 @@ Start-Sleep 2; Save-Window 'cleaning'
 $heading = Wait-Text '^(Stopped\. )?Freed [\d.,]+ (GB|MB|KB|bytes)$' 2400 -Report
 $null = Wait-Text '^(Finished|Stopped before)' 180
 Save-Window 'results'
+Assert (-not (Find-Named $heading).Current.IsOffscreen) 'the results are in view'
 $shown = (Get-Texts) -join ' | '
 Write-Host $heading; Write-Host $shown
 Assert ($shown -notmatch 'Failed|unexpectedly|did not start|declined') 'no step failed'

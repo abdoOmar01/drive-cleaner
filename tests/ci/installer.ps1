@@ -6,6 +6,13 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $installed = "$env:LOCALAPPDATA\DriveCleanerApp"; $data = "$env:LOCALAPPDATA\DriveCleaner"
 function Get-Installed { (Get-Item "$installed\current\DriveCleaner.exe").VersionInfo.ProductVersion -replace '\+.*' }
 
+function Show-UpdaterLog {
+    foreach ($f in "$installed\velopack.log", "$env:TEMP\velopack.log", "$env:LOCALAPPDATA\velopack\velopack.log", "$data\crash.log") {
+        if (Test-Path $f) { Write-Host "-- $f"; Get-Content $f -Tail 45 | ForEach-Object { Write-Host "  $_" } }
+    }
+}
+trap { Show-UpdaterLog; break }
+
 Write-Host '== Install 0.9.9'
 $setup = Start-Process "$Root\old\DriveCleaner-0.9.9-Setup.exe" -ArgumentList '--silent' -PassThru -Wait
 Assert ($setup.ExitCode -eq 0) 'setup finished'
@@ -23,6 +30,11 @@ Save-Window 'update-ready'
 Assert ((Get-Installed) -eq '0.9.9') 'nothing changed while the app was open'
 [void]$App.CloseMainWindow(); [void]$App.WaitForExit(60000)
 for ($i = 0; $i -lt 60; $i++) { try { if ((Get-Installed) -ne '0.9.9') { break } } catch { }; Start-Sleep 1 }
+# The version changes a moment before the updater is done.
+$watch = [Diagnostics.Stopwatch]::StartNew()
+while ((Get-CimInstance Win32_Process -Filter "Name like 'Update%' or Name like 'DriveCleaner%'" | Where-Object ExecutablePath -like "$installed*") -and $watch.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 500 }
+Write-Host ("  the updater finished {0:N1} s later" -f $watch.Elapsed.TotalSeconds)
+Show-UpdaterLog
 Assert ((Get-Installed) -eq '1.0.0') "updated to 1.0.0 (now $(Get-Installed))"
 Start-App "$installed\current\DriveCleaner.exe"
 Select-Tab 'About'

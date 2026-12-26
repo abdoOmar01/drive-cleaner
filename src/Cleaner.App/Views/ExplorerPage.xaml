@@ -31,7 +31,7 @@
             </StackPanel>
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
-        <TabControl>
+        <TabControl Focusable="False">
             <TabItem Header="Folders">
                 <ListBox x:Name="Tree" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource Row}"
                          KeyDown="OnTreeKey" MouseDoubleClick="OnTreeDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled"

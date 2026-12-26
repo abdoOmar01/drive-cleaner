@@ -43,6 +43,7 @@ internal static partial class ElevatedRunner
         {
             try { await pipe.WaitForConnectionAsync(timeout.Token); }
             catch (OperationCanceledException) { return new(false, results, "The administrator helper did not start."); }
+            catch (IOException) { return new(false, results, "The administrator helper stopped unexpectedly."); }
         }
         if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle.DangerousGetHandle(), out uint client) || client != helper)
             return new(false, results, "Something other than the administrator helper answered.");

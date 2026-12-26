@@ -22,7 +22,8 @@ internal static class ElevatedHelper
 
         using var stop = new CancellationTokenSource();
         _ = WatchForStop(pipe, stop);
-        using var writer = new StreamWriter(pipe) { AutoFlush = true };
+        // Not disposed: every line is already flushed, and disposing throws if the app has gone.
+        var writer = new StreamWriter(pipe) { AutoFlush = true };
         var output = new PipeOutput(writer);
         try
         {
@@ -52,7 +53,8 @@ internal static class ElevatedHelper
     private static async Task WatchForStop(Stream pipe, CancellationTokenSource stop)
     {
         try { int _ = await pipe.ReadAsync(new byte[1]); stop.Cancel(); }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException) { }
+        catch (IOException) { stop.Cancel(); }
+        catch (Exception e) when (e is ObjectDisposedException or OperationCanceledException) { /* the work is done */ }
     }
 
     private sealed class PipeOutput(StreamWriter writer) : ICleanLog

@@ -14,9 +14,21 @@ You see every size before anything goes. No account, no telemetry, no background
 
 </div>
 
+## Download
+
+Get it from the [latest release](https://github.com/abdoOmar01/drive-cleaner/releases/latest). It needs 64-bit Windows 11.
+
+| File | Use it if |
+|---|---|
+| `DriveCleaner-…-Setup.exe` | You're not sure. Installs for you alone, without administrator rights, and keeps itself up to date |
+| `DriveCleaner-…-win-x64.zip` | You'd rather not install anything. Unzip and run |
+| `DriveCleaner-…-win-x64-small.zip` | The same, if you already have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
+
+The app isn't code-signed, so Windows SmartScreen may warn you the first time: choose **More info**, then **Run anyway**.
+
 ## What it does
 
-**Cleanup** finds files that are safe to remove or easy to recreate. Scanning never deletes anything. You review the list, tick what you want and confirm.
+**Cleanup** finds files that are safe to remove or easy to recreate. Scanning never deletes anything. You review the list, tick what you want and confirm. Afterwards it shows what was freed, and what was skipped and why.
 
 | Group | What is in it | Ticked at first |
 |---|---|---|
@@ -27,7 +39,7 @@ You see every size before anything goes. No account, no telemetry, no background
 | Bigger changes | Old Windows components, hibernation file | No |
 | Recycle Bin | One entry per drive | No |
 
-**Space explorer** shows any drive as folders sorted by size, plus its 200 largest files. What you remove here goes to the Recycle Bin.
+**Space explorer** shows any drive as folders sorted by size, plus its 200 largest files. What you remove here goes to the Recycle Bin. Right-click an item to copy its path or show it in File Explorer.
 
 <div align="center">
 <picture>
@@ -46,10 +58,14 @@ It works with internal and external hard drives and SSDs, but not USB sticks or 
 - **Skips files in use,** and skips a whole cache while the program that owns it is open.
 - **Protects Windows and installed programs.** The explorer refuses to remove them.
 - **Asks for administrator rights only when needed.** The helper that gets them accepts category names, never paths.
-- **Keeps a record.** Every run is logged in `%LOCALAPPDATA%\CDriveCleaner\logs`.
+- **Keeps a record.** Every run is logged in `%LOCALAPPDATA%\DriveCleaner\logs`. The last 10 are kept.
 
 > [!WARNING]
-> Cleanup deletes permanently, not to the Recycle Bin. This is a young project: cleaning project build files and the items that need administrator rights have not been tested on real data yet.
+> Cleanup deletes permanently, not to the Recycle Bin. Every change to the app is tested by cleaning a throwaway Windows machine, but no test covers every PC, so check the list before you confirm.
+
+## Privacy
+
+Drive Cleaner goes online for one thing: installed copies look for a new version on GitHub about once a day. You can turn that off on the **About** page. Settings and logs stay on your PC, in `%LOCALAPPDATA%\DriveCleaner`, and are kept if you uninstall.
 
 ## Build and run
 
@@ -71,7 +87,7 @@ To run the tests:
 dotnet test tests/Cleaner.Tests
 ```
 
-The tests delete files, but only in folders they create under your temp folder. One also sends its own small folder to the Recycle Bin and restores it.
+The tests delete files, but only in folders they create under your temp folder. One also sends its own small folder to the Recycle Bin and restores it. The scripts in `tests/ci` clean for real, so they refuse to run anywhere except on GitHub's machines.
 
 ## Code
 
@@ -80,8 +96,14 @@ The tests delete files, but only in folders they create under your temp folder. 
 | `src/Cleaner.Core` | Scanning, the category list, safety rules and deletion. No interface code |
 | `src/Cleaner.App` | The WPF app and the administrator helper |
 | `tests/Cleaner.Tests` | xUnit tests |
+| `tests/ci` | The real clean and the installer test, for GitHub's machines only |
+| `tools/pack.ps1` | Builds the installer and zips |
 | `tools/make_icon.py` | Draws the app icon (needs Python and Pillow) |
 
 `CategoryCatalog.cs` lists everything Cleanup can remove, and `PathGuard.cs` decides what is off limits.
 
 **Known limits:** Windows stores some files under several names. The explorer counts each one once, so the split between folders such as `System32` and `WinSxS` can vary a little between scans.
+
+## Licence
+
+[Mozilla Public License 2.0](LICENSE). Components from others are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). To report a security problem, see [SECURITY.md](SECURITY.md).

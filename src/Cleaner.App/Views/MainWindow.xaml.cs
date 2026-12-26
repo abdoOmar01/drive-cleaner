@@ -34,6 +34,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Large scaling leaves less room than the usual size needs.
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         DataContext = _vm;
         _vm.Cleanup.Confirm = items => ConfirmWindow.AskClean(this, items);
         _vm.Explorer.Confirm = (row, warning) => ConfirmWindow.AskRecycle(this, row, warning);

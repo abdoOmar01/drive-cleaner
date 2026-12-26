@@ -35,6 +35,8 @@ public sealed record Category(string Id, CategoryGroup Group, string Name, strin
     public CategoryKind Kind { get; init; } = CategoryKind.Files;
     /// <summary>The drive a Recycle Bin category belongs to, for example "D:\".</summary>
     public string Drive { get; init; } = "";
+    /// <summary>False if the program this belongs to is not on this PC.</summary>
+    public bool Available { get; init; } = true;
     public bool NeedsAdmin { get; init; }
     public bool DefaultOn { get; init; }
     public IReadOnlyList<CleanTarget> Targets { get; init; } = [];

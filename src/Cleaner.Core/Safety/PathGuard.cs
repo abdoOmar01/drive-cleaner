@@ -24,7 +24,13 @@ public sealed class PathGuard
     private readonly string[] _drives;
     private readonly string _drive, _users, _profile;
 
-    public static PathGuard Default { get; } = new(InstalledPrograms.Locations(), SystemTools.FixedDrives);
+    private static volatile PathGuard? _default;
+    public static PathGuard Default => _default ??= Create();
+
+    /// <summary>Picks up drives and programs added or removed since the last scan.</summary>
+    public static void Refresh() => _default = Create();
+
+    private static PathGuard Create() => new(InstalledPrograms.Locations(), SystemTools.GetFixedDrives());
 
     internal PathGuard(IEnumerable<string> installedPrograms, IEnumerable<string>? drives = null)
     {

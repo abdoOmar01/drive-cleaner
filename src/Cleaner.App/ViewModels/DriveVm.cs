@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using Cleaner.Core.Tools;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -36,9 +37,21 @@ public sealed partial class DriveVm : ObservableObject
     }
 }
 
-public sealed class DrivesVm
+public sealed partial class DrivesVm : ObservableObject
 {
-    public IReadOnlyList<DriveVm> All { get; } = SystemTools.FixedDrives.Select(d => new DriveVm(d)).ToList();
-    public int Columns => Math.Min(All.Count, 3);
+    public ObservableCollection<DriveVm> All { get; } = new(SystemTools.GetFixedDrives().Select(d => new DriveVm(d)));
+    public int Columns => Math.Clamp(All.Count, 1, 3);
     public void Refresh() { foreach (var drive in All) drive.Refresh(); }
+
+    /// <returns>True if a drive was plugged in or removed.</returns>
+    public bool Update()
+    {
+        var now = SystemTools.GetFixedDrives();
+        if (now.SequenceEqual(All.Select(d => d.Root))) return false;
+        foreach (var gone in All.Where(d => !now.Contains(d.Root)).ToList()) All.Remove(gone);
+        for (int i = 0; i < now.Count; i++)
+            if (i >= All.Count || All[i].Root != now[i]) All.Insert(i, new(now[i]));
+        OnPropertyChanged(nameof(Columns));
+        return true;
+    }
 }

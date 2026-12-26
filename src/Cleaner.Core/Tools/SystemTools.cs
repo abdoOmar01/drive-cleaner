@@ -11,12 +11,12 @@ public static partial class SystemTools
     public static string Drive { get; } = Path.GetPathRoot(Environment.SystemDirectory)!;
 
     /// <summary>Internal and external hard drives and SSDs, Windows drive first. Not USB sticks, network or optical drives.</summary>
-    public static IReadOnlyList<string> FixedDrives { get; } = DriveInfo.GetDrives()
+    public static IReadOnlyList<string> GetFixedDrives() => DriveInfo.GetDrives()
         .Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name)
         .OrderByDescending(d => d.Equals(Drive, StringComparison.OrdinalIgnoreCase)).ThenBy(d => d).ToList();
 
     /// <summary>Free space on all fixed drives together.</summary>
-    public static long TotalFreeSpace => FixedDrives.Select(d => new DriveInfo(d)).Where(d => d.IsReady).Sum(d => d.AvailableFreeSpace);
+    public static long TotalFreeSpace => GetFixedDrives().Sum(d => new DriveInfo(d).AvailableFreeSpace);
 
     public static long FreeSpace => new DriveInfo(Drive).AvailableFreeSpace;
 

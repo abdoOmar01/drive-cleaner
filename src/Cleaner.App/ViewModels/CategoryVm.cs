@@ -1,3 +1,4 @@
+using Cleaner.App.Services;
 using Cleaner.Core.Categories;
 using Cleaner.Core.Engine;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,7 +13,6 @@ public sealed partial class PartRow(string path, string size, long bytes = 0, bo
     public long Bytes { get; } = bytes;
     public bool CanChoose { get; } = canChoose;
     public bool LooksLikeWork { get; } = looksLikeWork;
-
     public string? Hint { get; } = looksLikeWork ? "Looks like a project or document" : active ? "Project in use" : null;
 
     [ObservableProperty] public partial bool IsIncluded { get; set; } = !looksLikeWork && !active;
@@ -20,15 +20,19 @@ public sealed partial class PartRow(string path, string size, long bytes = 0, bo
 
 public sealed partial class CategoryVm : ObservableObject
 {
-    /// <summary>Choices the user made by hand, remembered when scanning again.</summary>
+    private readonly Settings _settings;
+    /// <summary>Choices made since the app started. Only plain "keep this" choices are also saved.</summary>
     private readonly Dictionary<string, bool> _choices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _ready;
     private CategorySize? _size;
 
-    public CategoryVm(Category category)
+    public CategoryVm(Category category, Settings settings)
     {
         Category = category;
-        IsSelected = category.DefaultOn;
+        _settings = settings;
+        IsSelected = CanRemember && settings.Ticks.TryGetValue(category.Id, out bool ticked) ? ticked : category.DefaultOn;
         Parts = category.Targets.Select(t => new PartRow(t.Display, "")).ToList();
+        _ready = true;
     }
 
     public Category Category { get; }
@@ -36,16 +40,32 @@ public sealed partial class CategoryVm : ObservableObject
     public string Description => Category.Description;
     public bool NeedsAdmin => Category.NeedsAdmin;
 
+    /// <summary>These should be a fresh decision every time.</summary>
+    private bool CanRemember => Category.Kind is not (CategoryKind.RecycleBin or CategoryKind.Hibernation);
+
     /// <summary>Null if unknown without administrator rights.</summary>
     public long? Bytes { get; private set; }
 
     [ObservableProperty] public partial bool IsSelected { get; set; }
     [ObservableProperty] public partial string SizeText { get; set; } = "";
     [ObservableProperty] public partial string? Note { get; set; }
-    [ObservableProperty] public partial bool CanSelect { get; set; }
     [ObservableProperty] public partial IReadOnlyList<PartRow> Parts { get; set; }
 
-    public bool WillClean => IsSelected && CanSelect;
+    /// <summary>Something was found that could be cleaned.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTick), nameof(WillClean))]
+    public partial bool CanSelect { get; set; }
+
+    /// <summary>The program this belongs to is open.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTick), nameof(WillClean))]
+    public partial bool IsBlocked { get; set; }
+
+    public string BlockedText => $"Close {Category.BlockedByName} to clean this.";
+    public bool CanTick => CanSelect && !IsBlocked;
+    public bool WillClean => IsSelected && CanTick;
+
+    public void CheckBlocked() => IsBlocked = Category.BlockedBy.Count > 0 && CanSelect && CleanEngine.IsBlocked(Category);
 
     public void Show(CategorySize size)
     {
@@ -71,8 +91,16 @@ public sealed partial class CategoryVm : ObservableObject
     private PartRow ToRow(SizePart part)
     {
         var row = new PartRow(part.Path, Format.Size(part.Bytes), part.Bytes, part.CanChoose, part.LooksLikeWork, part.ActiveProject);
+        if (part.CanChoose && _settings.Kept.Contains(part.Path)) row.IsIncluded = false;
         if (_choices.TryGetValue(part.Path, out bool included)) row.IsIncluded = included;
-        row.PropertyChanged += (_, _) => { _choices[row.Path] = row.IsIncluded; Update(); };
+        row.PropertyChanged += (_, _) =>
+        {
+            _choices[row.Path] = row.IsIncluded;
+            if (row.IsIncluded) _settings.Kept.Remove(row.Path);
+            else if (row.Hint is null) _settings.Kept.Add(row.Path); // the others start unticked anyway
+            _settings.Save();
+            Update();
+        };
         return row;
     }
 
@@ -94,7 +122,11 @@ public sealed partial class CategoryVm : ObservableObject
         OnPropertyChanged(nameof(WillClean));
     }
 
-    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(WillClean));
+    partial void OnIsSelectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(WillClean));
+        if (!_ready || !CanRemember) return;
+        _settings.Ticks[Category.Id] = value;
+        _settings.Save();
+    }
 }
-
-public sealed record GroupVm(string Title, string Hint, IReadOnlyList<CategoryVm> Items);

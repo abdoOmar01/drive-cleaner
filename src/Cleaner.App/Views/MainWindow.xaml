@@ -34,6 +34,7 @@
         <TabControl x:Name="Tabs">
             <TabItem Header="Cleanup"><views:CleanupPage DataContext="{Binding Cleanup}"/></TabItem>
             <TabItem Header="Space explorer"><views:ExplorerPage DataContext="{Binding Explorer}"/></TabItem>
+            <TabItem Header="About"><views:AboutPage DataContext="{Binding About}"/></TabItem>
         </TabControl>
     </DockPanel>
 </Window>

@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v1.0.0 to build the installer, the update packages and both zips into a DRAFT GitHub release.
+# Try the installer from the draft, then publish it: installed copies are offered the update from that moment.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build a release for, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      VPK_VERSION: 1.2.161 # the same as the Velopack package in Cleaner.App.csproj
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version from tag
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+.*)$') { throw "Tag '$env:TAG' isn't like v1.2.3" }
+          "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version $env:VPK_VERSION
+          if ($LASTEXITCODE) { throw 'installing vpk failed' }
+          # The last published release's package, to make a small update from it. The first release has none.
+          $last = gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE) { throw 'could not list releases' }
+          if ($last) {
+            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN --outputDir packages
+            if ($LASTEXITCODE) { throw 'could not fetch the last package' }
+          }
+          ./tools/pack.ps1 -Version $env:VERSION -Out "$PWD/dist" -Packages "$PWD/packages"
+
+      - name: Create draft release
+        shell: pwsh
+        run: |
+          $notes = @"
+          ## Download
+
+          | File | Use it if |
+          |---|---|
+          | **DriveCleaner-$env:VERSION-Setup.exe** | You're not sure. Installs Drive Cleaner for you alone (no administrator needed) and keeps it up to date. |
+          | DriveCleaner-$env:VERSION-win-x64.zip | You'd rather not install anything. Unzip it and run ``DriveCleaner.exe``. |
+          | DriveCleaner-$env:VERSION-win-x64-small.zip | The same, if you already have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Much smaller. |
+
+          For 64-bit Windows 11. The ``.nupkg`` and ``.json`` files are for the updater. Drive Cleaner isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC": choose **More info → Run anyway**.
+          "@
+          gh release create $env:TAG (Get-ChildItem dist -File).FullName --draft --title "Drive Cleaner $env:VERSION" --notes $notes --generate-notes --verify-tag

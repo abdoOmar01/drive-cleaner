@@ -7,7 +7,7 @@ using Cleaner.Core.Tools;
 namespace Cleaner.Core.Engine;
 
 /// <param name="Note">Shown to the user when something needs explaining, for example why it was skipped.</param>
-public sealed record CategoryResult(string Id, long BytesFreed, long FilesDeleted, long Skipped, string? Note = null, bool Failed = false);
+public sealed record CategoryResult(string Id, long BytesFreed, long FilesDeleted, long Skipped, string? Note = null, bool Failed = false, bool Stopped = false);
 
 /// <param name="Bytes">Null when the size cannot be known without administrator rights.</param>
 public sealed record CategorySize(long? Bytes, long RecentBytes, IReadOnlyList<SizePart> Parts);
@@ -16,6 +16,10 @@ public sealed record CategorySize(long? Bytes, long RecentBytes, IReadOnlyList<S
 /// <param name="ActiveProject">Belongs to a project that changed recently, so it starts unticked.</param>
 /// <param name="LooksLikeWork">Looks like a project or document, so it stays unless the user says otherwise.</param>
 public sealed record SizePart(string Path, long Bytes, bool CanChoose = false, bool LooksLikeWork = false, bool ActiveProject = false);
+
+/// <param name="BytesFreed">Freed so far in this category.</param>
+/// <param name="Percent">Set when the size is unknown but the tool reports how far it is.</param>
+public sealed record CleanProgress(string Name, long BytesFreed, int? Percent = null);
 
 public sealed class CleanEngine(PathGuard guard, ICleanLog log)
 {
@@ -27,7 +31,7 @@ public sealed class CleanEngine(PathGuard guard, ICleanLog log)
         switch (category.Kind)
         {
             case CategoryKind.RecycleBin: return new(RecycleBin.Query(category.Drive).Bytes, 0, []);
-            case CategoryKind.Projects: return MeasureProjects(SystemTools.FixedDrives, PathGuard.Default, cancel);
+            case CategoryKind.Projects: return MeasureProjects(SystemTools.GetFixedDrives(), PathGuard.Default, cancel);
             case CategoryKind.Hibernation: return new(SystemTools.HibernationOn ? SystemTools.HibernationFileSize : 0, 0, []);
             case CategoryKind.ComponentStore or CategoryKind.DeliveryOptimization: return new(null, 0, []);
         }
@@ -77,10 +81,21 @@ public sealed class CleanEngine(PathGuard guard, ICleanLog log)
     });
 
     /// <summary>Cleans one category. Problems become part of the result, so the rest can carry on.</summary>
-    public CategoryResult Clean(Category category, Action<string>? progress, CancellationToken cancel)
+    public CategoryResult Clean(Category category, Action<CleanProgress>? progress, CancellationToken cancel)
     {
         log.Write("START", category.Id, category.Name);
-        var deleter = new SafeDeleter(guard, log, cancel);
+        progress?.Invoke(new(category.Name, 0));
+        var sinceReport = Stopwatch.StartNew();
+        SafeDeleter deleter = null!;
+        deleter = new(guard, log, cancel)
+        {
+            Deleted = () =>
+            {
+                if (sinceReport.ElapsedMilliseconds < 100) return;
+                sinceReport.Restart();
+                progress?.Invoke(new(category.Name, deleter.Stats.BytesFreed));
+            },
+        };
         CategoryResult result;
         try
         {
@@ -105,7 +120,7 @@ public sealed class CleanEngine(PathGuard guard, ICleanLog log)
                     result = new(category.Id, Math.Max(0, SystemTools.FreeSpace - before), 0, 0);
                     break;
                 case CategoryKind.ComponentStore:
-                    SystemTools.CleanComponentStore(p => progress?.Invoke($"{category.Name}: {p}%"), cancel);
+                    SystemTools.CleanComponentStore(p => progress?.Invoke(new(category.Name, 0, p)), cancel);
                     result = new(category.Id, Math.Max(0, SystemTools.FreeSpace - before), 0, 0);
                     break;
                 default:
@@ -118,7 +133,7 @@ public sealed class CleanEngine(PathGuard guard, ICleanLog log)
                     break;
             }
         }
-        catch (OperationCanceledException) { result = FromStats(category, deleter.Stats) with { Note = "Stopped early." }; }
+        catch (OperationCanceledException) { result = FromStats(category, deleter.Stats) with { Note = "Stopped early.", Stopped = true }; }
         catch (Exception e)
         {
             result = FromStats(category, deleter.Stats) with { Note = e.Message, Failed = true };
@@ -134,5 +149,14 @@ public sealed class CleanEngine(PathGuard guard, ICleanLog log)
 
     private static CategoryResult FromStats(Category category, DeleteStats stats) =>
         new(category.Id, stats.BytesFreed, stats.FilesDeleted, stats.Skipped,
-            stats.Refused > 0 ? "Some items were left alone because they link to another place." : null);
+            Explain(stats));
+
+    private static string? Explain(DeleteStats stats)
+    {
+        var reasons = new List<string>();
+        if (stats.InUse > 0) reasons.Add($"{stats.InUse:N0} in use");
+        if (stats.Denied > 0) reasons.Add($"{stats.Denied:N0} protected");
+        if (stats.Refused > 0) reasons.Add($"{stats.Refused:N0} linked to another place");
+        return reasons.Count == 0 ? null : $"Left alone: {string.Join(", ", reasons)}.";
+    }
 }

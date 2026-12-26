@@ -4,6 +4,9 @@
     <UserControl.Resources>
         <Style x:Key="Row" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <!-- The list remembers its widest row, so without this rows are cut off after narrowing the window. -->
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
             <Setter Property="Padding" Value="6,3,18,3"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
         </Style>
@@ -33,6 +36,14 @@
                 <ListBox x:Name="Tree" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource Row}"
                          KeyDown="OnTreeKey" MouseDoubleClick="OnTreeDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Folders by size">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Show in File Explorer" Command="{Binding ShowInExplorerCommand}"/>
+                            <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Move to Recycle Bin…" Command="{Binding RecycleCommand}" InputGestureText="Delete"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Grid ToolTip="{Binding Tip}">
@@ -66,6 +77,14 @@
             <TabItem Header="Largest files">
                 <ListBox ItemsSource="{Binding LargestFiles}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource Row}" KeyDown="OnFileKey"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Largest files">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Show in File Explorer" Command="{Binding ShowInExplorerCommand}"/>
+                            <MenuItem Header="Copy path" Command="{Binding CopyPathCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Move to Recycle Bin…" Command="{Binding RecycleCommand}" InputGestureText="Delete"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel ToolTip="{Binding Path}">

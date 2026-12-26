@@ -52,10 +52,17 @@ public sealed partial class ExplorerVm : ObservableObject
         Drive = drives.All[0];
     }
 
-    public IReadOnlyList<DriveVm> Drives => _drives.All;
-    [ObservableProperty] public partial DriveVm Drive { get; set; }
+    public ObservableCollection<DriveVm> Drives => _drives.All;
+    [ObservableProperty] public partial DriveVm? Drive { get; set; }
 
-    partial void OnDriveChanged(DriveVm value) => ShowScan();
+    partial void OnDriveChanged(DriveVm? value) => ShowScan();
+
+    /// <summary>Forgets drives that were removed, and moves off one that is gone.</summary>
+    public void UpdateDrives()
+    {
+        foreach (var gone in _scans.Keys.Where(k => Drives.All(d => d.Root != k)).ToList()) _scans.Remove(gone);
+        if (Drive is null || !Drives.Contains(Drive)) Drive = Drives.FirstOrDefault();
+    }
 
     private const int MaxFilesShown = 300;
     private CancellationTokenSource? _stop;
@@ -71,7 +78,7 @@ public sealed partial class ExplorerVm : ObservableObject
     [ObservableProperty] public partial string Reason { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RecycleCommand), nameof(ShowInExplorerCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RecycleCommand), nameof(ShowInExplorerCommand), nameof(CopyPathCommand))]
     public partial RowVm? Selected { get; set; }
 
     [ObservableProperty]
@@ -100,6 +107,7 @@ public sealed partial class ExplorerVm : ObservableObject
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task Scan()
     {
+        if (Drive is not { } drive) return;
         using var stop = _stop = new CancellationTokenSource();
         IsBusy = true;
         Status = "Scanning…";
@@ -107,13 +115,13 @@ public sealed partial class ExplorerVm : ObservableObject
         {
             var progress = new Progress<ScanProgress>(p => { if (IsBusy && !stop.IsCancellationRequested) Status = $"Scanning… {p.Files:N0} files, {Format.Size(p.Bytes)}"; });
             var watch = Stopwatch.StartNew();
-            var result = await DiskScanner.ScanAsync(Drive.Root, 200, progress, stop.Token);
-            var info = new DriveInfo(Drive.Root);
+            var result = await DiskScanner.ScanAsync(drive.Root, 200, progress, stop.Token);
+            var info = new DriveInfo(drive.Root);
             long rest = info.TotalSize - info.TotalFreeSpace - result.Root.Size;
             string unread = rest > 1L << 30
                 ? $" The other {Format.Size(rest)} in use is in protected folders, or is needed by the file system itself." : "";
-            string status = $"Found {result.Root.Files:N0} files using {Format.Size(result.Root.Size)} in {watch.Elapsed.TotalSeconds:N0} seconds.{unread}";
-            _scans[Drive.Root] = new(result.Root, result.LargestFiles.ToList(), status);
+            string status = $"Found {result.Root.Files:N0} files using {Format.Size(result.Root.Size)} in {Format.Count(Math.Max(1, (long)Math.Round(watch.Elapsed.TotalSeconds)), "second", "seconds")}.{unread}";
+            _scans[drive.Root] = new(result.Root, result.LargestFiles.ToList(), status);
             ShowScan();
         }
         catch (OperationCanceledException) { Status = "Scan stopped."; }
@@ -126,7 +134,7 @@ public sealed partial class ExplorerVm : ObservableObject
         Selected = null;
         Rows.Clear();
         LargestFiles.Clear();
-        if (!_scans.TryGetValue(Drive.Root, out var scan)) { Status = Prompt; return; }
+        if (Drive is null || !_scans.TryGetValue(Drive.Root, out var scan)) { Status = Prompt; return; }
         var root = new RowVm(scan.Root.FullPath, scan.Root.FullPath, 0, scan.Root, null, 0);
         Rows.Add(root);
         Toggle(root);
@@ -172,6 +180,13 @@ public sealed partial class ExplorerVm : ObservableObject
         Process.Start(new ProcessStartInfo(explorer, $"/select,\"{Selected!.Path}\""))?.Dispose();
     }
 
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void CopyPath()
+    {
+        try { System.Windows.Clipboard.SetText(Selected!.Path); }
+        catch (System.Runtime.InteropServices.ExternalException) { Status = "Another program is using the clipboard. Try again."; }
+    }
+
     [RelayCommand]
     private void OpenInstalledApps() =>
         Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true })?.Dispose();
@@ -211,7 +226,7 @@ public sealed partial class ExplorerVm : ObservableObject
             if (PathGuard.IsSameOrInside(Rows[i].Path, row.Path)) Rows.RemoveAt(i);
         for (int i = LargestFiles.Count - 1; i >= 0; i--)
             if (PathGuard.IsSameOrInside(LargestFiles[i].Path, row.Path)) LargestFiles.RemoveAt(i);
-        if (_scans.TryGetValue(Drive.Root, out var scan)) scan.Largest.RemoveAll(f => PathGuard.IsSameOrInside(f.Path, row.Path));
+        if (Drive is not null && _scans.TryGetValue(Drive.Root, out var scan)) scan.Largest.RemoveAll(f => PathGuard.IsSameOrInside(f.Path, row.Path));
         foreach (var other in Rows.Concat(LargestFiles)) other.Refresh();
         Selected = null;
     }

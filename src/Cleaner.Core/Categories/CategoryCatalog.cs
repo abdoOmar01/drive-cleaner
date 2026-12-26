@@ -9,7 +9,17 @@ public static class CategoryCatalog
     private static readonly TimeSpan OneDay = TimeSpan.FromHours(24);
     private static readonly TimeSpan OneWeek = TimeSpan.FromDays(7);
 
-    public static IReadOnlyList<Category> All { get; } = Build();
+    private static readonly IReadOnlyList<Category> Fixed = Build();
+
+    public static IReadOnlyList<Category> All => [.. Fixed, .. RecycleBins()];
+
+    /// <summary>One per drive that is connected right now.</summary>
+    public static IEnumerable<Category> RecycleBins() => SystemTools.GetFixedDrives().Select(drive =>
+        new Category("recyclebin-" + char.ToLowerInvariant(drive[0]), CategoryGroup.RecycleBin,
+            $"Recycle Bin on {drive[..2]}", "Items in it can no longer be restored.")
+        {
+            Kind = CategoryKind.RecycleBin, Drive = drive,
+        });
 
     public static Category? Find(string id) => All.FirstOrDefault(c => c.Id == id);
 
@@ -63,6 +73,7 @@ public static class CategoryCatalog
             Chromium("chrome", "Google Chrome", "chrome", Path.Combine(local, @"Google\Chrome\User Data")),
             new("firefox", CategoryGroup.Browsers, "Firefox cache", BrowserText)
             {
+                Available = Directory.Exists(Path.Combine(local, @"Mozilla\Firefox\Profiles")),
                 DefaultOn = true, BlockedBy = ["firefox"], BlockedByName = "Firefox",
                 Targets = SubFolders(Path.Combine(local, @"Mozilla\Firefox\Profiles"))
                     .SelectMany(p => new[] { "cache2", "startupCache", "shader-cache" }.Select(n => new CleanTarget(Path.Combine(p, n))))
@@ -140,12 +151,6 @@ public static class CategoryCatalog
             {
                 NeedsAdmin = true, Kind = CategoryKind.Hibernation,
             },
-
-            .. SystemTools.FixedDrives.Select(drive => new Category("recyclebin-" + char.ToLowerInvariant(drive[0]), CategoryGroup.RecycleBin,
-                $"Recycle Bin on {drive[..2]}", "Items in it can no longer be restored.")
-            {
-                Kind = CategoryKind.RecycleBin, Drive = drive,
-            }),
         ];
     }
 
@@ -159,6 +164,7 @@ public static class CategoryCatalog
             (n == "Default" || n == "Guest Profile" || n.StartsWith("Profile ", StringComparison.Ordinal)));
         return new Category(id, CategoryGroup.Browsers, name + " cache", BrowserText)
         {
+            Available = Directory.Exists(userData),
             DefaultOn = true, BlockedBy = [process], BlockedByName = name,
             Targets =
             [

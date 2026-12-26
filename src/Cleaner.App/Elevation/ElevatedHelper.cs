@@ -11,7 +11,10 @@ namespace Cleaner.App.Elevation;
 /// <summary>The administrator side. Shows no window, and exits when its work is done or the app goes away.</summary>
 internal static class ElevatedHelper
 {
-    public static int Run(string pipeName, string[] tasks)
+    public static int Run(string pipeName, string[] tasks) => Run(pipeName, tasks, CategoryCatalog.ResolveElevated, PathGuard.Default);
+
+    /// <summary>With the category list replaceable, so tests can use throwaway folders.</summary>
+    internal static int Run(string pipeName, string[] tasks, Func<IEnumerable<string>, IReadOnlyList<Category>> resolve, PathGuard guard)
     {
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         try { pipe.Connect(10_000); }
@@ -25,15 +28,14 @@ internal static class ElevatedHelper
         {
             bool hibernationOn = tasks.Contains(ElevatedRunner.HibernationOn);
             // Checks every name before doing any work.
-            var categories = CategoryCatalog.ResolveElevated(tasks.Where(t => t != ElevatedRunner.HibernationOn));
+            var categories = resolve(tasks.Where(t => t != ElevatedRunner.HibernationOn));
             if (hibernationOn) SystemTools.SetHibernation(true);
 
-            var engine = new CleanEngine(PathGuard.Default, output);
+            var engine = new CleanEngine(guard, output);
             foreach (var category in categories)
             {
                 if (stop.IsCancellationRequested) break;
-                output.Send(new("progress", category.Name));
-                output.Send(new("result", Result: engine.Clean(category, text => output.Send(new("progress", text)), stop.Token)));
+                output.Send(new("result", Result: engine.Clean(category, p => output.Send(new("progress", Progress: p)), stop.Token)));
             }
             output.Send(new("done"));
             return 0;

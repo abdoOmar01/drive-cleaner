@@ -26,6 +26,9 @@ public sealed class SafeDeleter(PathGuard guard, ICleanLog log, CancellationToke
 
     public DeleteStats Stats { get; } = new();
 
+    /// <summary>Called after each deleted file.</summary>
+    internal Action? Deleted { get; init; }
+
     /// <summary>Test hook, called just before an item is opened for deletion.</summary>
     internal Action<string>? BeforeOpen { get; init; }
 
@@ -121,6 +124,7 @@ public sealed class SafeDeleter(PathGuard guard, ICleanLog log, CancellationToke
             Stats.FilesDeleted++;
             Stats.BytesFreed += freed;
             log.Write("DELETED", path, freed.ToString());
+            Deleted?.Invoke();
             return true;
         }
         catch (Win32Exception e) { return Report(path, e); }

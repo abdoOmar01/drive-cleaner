@@ -29,6 +29,9 @@ public partial class ConfirmWindow : Window
             items.Select(i => new PartRow(i.Name, i.SizeText))).ShowDialog() == true;
     }
 
+    public static bool AskStop(Window owner) =>
+        new ConfirmWindow(owner, "Stop cleaning and close?", "What has been deleted stays deleted, and the rest is left as it is.", "Stop and close", []).ShowDialog() == true;
+
     public static bool AskRecycle(Window owner, RowVm row, string? warning) =>
         new ConfirmWindow(owner, $"Move {row.Name} to the Recycle Bin?",
             string.Join(" ", new[] { warning, "You can restore it from the bin. The space is freed once the bin is emptied." }.Where(s => s is not null)),
